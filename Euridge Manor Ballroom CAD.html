@@ -1,0 +1,1449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Euridge Manor Ballroom — 3D CAD</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root{
+    --bg:#f3efe8;
+    --ink:#1a1815;
+    --muted:#6b6559;
+    --line:#cec7b8;
+    --card:#fbf8f1;
+    --accent:#8a6a3b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;outline:none}
+  .ui{position:fixed;z-index:10;pointer-events:none}
+  .ui > *{pointer-events:auto}
+  .hdr{top:16px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+  .title{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:12px 16px;
+    max-width:360px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
+  }
+  .title h1{margin:0;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+  .title .sub{margin-top:4px;font-size:11px;color:var(--muted);letter-spacing:.04em}
+  .title .meta{margin-top:8px;display:flex;gap:12px;font-size:10px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
+  .meta span b{color:var(--ink);font-weight:600}
+
+  .views{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:6px;
+    display:flex;
+    gap:4px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
+  }
+  .views button{
+    background:transparent;border:0;
+    padding:6px 10px;font-size:11px;letter-spacing:.06em;
+    text-transform:uppercase;color:var(--muted);cursor:pointer;border-radius:4px;
+    font-family:inherit;
+  }
+  .views button:hover{background:#efe9db;color:var(--ink)}
+  .views button.on{background:var(--ink);color:var(--card)}
+
+  .legend{
+    position:fixed;bottom:16px;left:16px;z-index:10;
+    background:var(--card);border:1px solid var(--line);border-radius:6px;
+    padding:12px 14px;font-size:11px;color:var(--muted);
+    font-family:"SF Mono",Menlo,monospace;line-height:1.7;
+  }
+  .legend .row{display:flex;align-items:center;gap:8px}
+  .legend .sw{width:10px;height:10px;border-radius:2px;border:1px solid rgba(0,0,0,.1)}
+  .legend .k{color:var(--ink);min-width:70px;display:inline-block}
+
+  .scale{
+    position:fixed;bottom:16px;right:16px;z-index:10;
+    background:var(--card);border:1px solid var(--line);border-radius:6px;
+    padding:10px 12px;font-size:10px;color:var(--muted);
+    font-family:"SF Mono",Menlo,monospace;
+  }
+  .scale .bar{display:flex;align-items:flex-end;gap:0;margin-top:4px}
+  .scale .tick{width:20px;height:8px;border-left:1px solid var(--ink);border-bottom:1px solid var(--ink)}
+  .scale .tick:last-child{border-right:1px solid var(--ink)}
+
+  /* Tweaks panel */
+  .tweaks{
+    position:fixed;top:90px;right:16px;z-index:11;
+    background:var(--card);border:1px solid var(--line);border-radius:6px;
+    padding:14px;min-width:240px;display:none;
+    max-height:calc(100vh - 180px);overflow-y:auto;
+    box-shadow:0 8px 30px rgba(0,0,0,.08);
+    font-size:12px;
+  }
+  .tweaks.show{display:block}
+  .tweaks h2{margin:0 0 10px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .tw-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+  .tw-row:first-of-type{border-top:0}
+  .tw-row label{font-size:12px;color:var(--ink)}
+  .tw-row .ctl{display:flex;gap:4px}
+  .tw-row button{
+    background:transparent;border:1px solid var(--line);border-radius:3px;
+    padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;color:var(--muted)
+  }
+  .tw-row button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .tw-row input[type=range]{width:120px}
+
+  /* Compass */
+  .compass{
+    position:fixed;top:50%;left:16px;transform:translateY(-50%);z-index:10;
+    width:54px;height:54px;border-radius:50%;
+    background:var(--card);border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-family:"SF Mono",Menlo,monospace;color:var(--muted);
+  }
+  .compass .n{position:absolute;top:4px;color:var(--ink);font-weight:600}
+  .compass .s{position:absolute;bottom:4px}
+  .compass .e{position:absolute;right:6px}
+  .compass .w{position:absolute;left:6px}
+  .compass .arr{
+    width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;
+    border-bottom:18px solid var(--accent);
+  }
+
+  .loading{
+    position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:var(--bg);z-index:100;font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div class="loading" id="loading">Loading ballroom model…</div>
+
+<div class="ui hdr">
+  <div class="title">
+    <h1>Euridge Manor — Ballroom</h1>
+    <div class="sub">3D CAD Model · As-built reference</div>
+    <div class="meta">
+      <span><b>23.2</b>m × <b>8.15</b>m</span>
+      <span>H <b>5.6</b>m</span>
+      <span>Scale 1:1</span>
+    </div>
+  </div>
+  <div class="views">
+    <button data-view="iso" class="on">Iso</button>
+    <button data-view="plan">Plan</button>
+    <button data-view="front">Front</button>
+    <button data-view="bar">Bar</button>
+    <button data-view="stage">Stage</button>
+  </div>
+</div>
+
+<div class="compass">
+  <div class="n">N</div><div class="s">S</div><div class="e">E</div><div class="w">W</div>
+  <div class="arr"></div>
+</div>
+
+<div class="legend">
+  <div class="row"><span class="sw" style="background:#e8dfcb"></span><span class="k">Walls</span> 450mm stone</div>
+  <div class="row"><span class="sw" style="background:#b08856"></span><span class="k">Floor</span> Oak parquet</div>
+  <div class="row"><span class="sw" style="background:#f2ece0"></span><span class="k">Bar</span> Half ring · H 1150</div>
+  <div class="row"><span class="sw" style="background:#d9c8a0"></span><span class="k">Tables</span> Ø1800 · seats 8 · ×10</div>
+  <div class="row"><span class="sw" style="background:#f2ece0"></span><span class="k">Top table</span> 3.6 × 0.9m · 6 seats</div>
+  <div class="row"><span class="sw" style="background:#9ab8c8"></span><span class="k">Alcove</span> 4m deep · fountain</div>
+</div>
+
+<div class="scale" id="scaleBar">
+  <div>0 · 1 · 2 · 3m</div>
+  <div class="bar"><div class="tick"></div><div class="tick"></div><div class="tick"></div></div>
+</div>
+
+<div class="tweaks" id="tweaks">
+  <h2>Tweaks</h2>
+  <div class="tw-row"><label>Roof</label>
+    <div class="ctl"><button data-tw="roof" data-v="1">On</button><button data-tw="roof" data-v="0" class="on">Off</button></div>
+  </div>
+  <div class="tw-row"><label>Walls</label>
+    <div class="ctl"><button data-tw="walls" data-v="full">Full</button><button data-tw="walls" data-v="half" class="on">Half</button><button data-tw="walls" data-v="off">Off</button></div>
+  </div>
+  <div class="tw-row"><label>Tables</label>
+    <div class="ctl"><button data-tw="tables" data-v="1" class="on">Show</button><button data-tw="tables" data-v="0">Hide</button></div>
+  </div>
+  <div class="tw-row"><label>Chairs</label>
+    <div class="ctl"><button data-tw="chairs" data-v="1" class="on">Show</button><button data-tw="chairs" data-v="0">Hide</button></div>
+  </div>
+  <div class="tw-row"><label>Fountain</label>
+    <div class="ctl"><button data-tw="fountain" data-v="1" class="on">On</button><button data-tw="fountain" data-v="0">Off</button></div>
+  </div>
+  <div class="tw-row"><label>Top table</label>
+    <div class="ctl"><button data-tw="toptable" data-v="1" class="on">Show</button><button data-tw="toptable" data-v="0">Hide</button></div>
+  </div>
+  <div class="tw-row"><label>Stage</label>
+    <div class="ctl"><button data-tw="stage" data-v="1" class="on">Show</button><button data-tw="stage" data-v="0">Hide</button></div>
+  </div>
+  <div class="tw-row"><label>Dimensions</label>
+    <div class="ctl"><button data-tw="dims" data-v="1">On</button><button data-tw="dims" data-v="0" class="on">Off</button></div>
+  </div>
+  <div class="tw-row"><label>Round tables</label>
+    <div class="ctl"><input type="range" id="tc" min="4" max="14" value="10" step="1"><span id="tcVal" style="font-family:monospace;font-size:11px;color:var(--muted);min-width:18px;text-align:right">10</span></div>
+  </div>
+</div>
+
+<!-- Editmode defaults block (single JSON island) -->
+<script>
+window.TWEAKS = /*EDITMODE-BEGIN*/{
+  "roof": false,
+  "walls": "full",
+  "tables": true,
+  "chairs": true,
+  "fountain": true,
+  "toptable": true,
+  "stage": true,
+  "dims": true,
+  "tableCount": 10
+}/*EDITMODE-END*/;
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ----- Units: metres. Floor plan origin at south-west inside corner of the ballroom. -----
+const ROOM = { L: 23.2, W: 8.15, H: 5.6, wall: 0.45 };
+
+// Scene
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#f3efe8');
+scene.fog = new THREE.Fog('#f3efe8', 40, 120);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.1, 500);
+camera.position.set(22, 16, 18);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(ROOM.L/2, 1.2, ROOM.W/2);
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 3;
+controls.maxDistance = 80;
+
+// Lights
+const hemi = new THREE.HemisphereLight(0xffffff, 0xcec1a8, 0.55);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff3dc, 1.0);
+sun.position.set(-10, 18, -14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 60;
+sun.shadow.camera.left = -20;
+sun.shadow.camera.right = 35;
+sun.shadow.camera.top = 25;
+sun.shadow.camera.bottom = -15;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// warm fill from chandelier direction
+const fill = new THREE.DirectionalLight(0xffd9a0, 0.25);
+fill.position.set(ROOM.L/2, 5, ROOM.W/2);
+scene.add(fill);
+
+// Ambient ground plane (outside)
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(60, 48),
+  new THREE.MeshStandardMaterial({color:'#e0d9c8', roughness:1})
+);
+ground.rotation.x = -Math.PI/2;
+ground.position.y = -0.02;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ----- Materials -----
+const matFloor = new THREE.MeshStandardMaterial({color:'#d4b98a', roughness:0.7, metalness:0.02});
+const matFloorStripe = new THREE.MeshStandardMaterial({color:'#c4a876', roughness:0.7});
+const matWall = new THREE.MeshStandardMaterial({color:'#e8cf7a', roughness:0.95});
+const matWallIn = new THREE.MeshStandardMaterial({color:'#edd582', roughness:0.95});
+const matSkirt = new THREE.MeshStandardMaterial({color:'#f5f0e2', roughness:0.8});
+const matDado = new THREE.MeshStandardMaterial({color:'#efe8d4', roughness:0.9});
+const matColumn = new THREE.MeshStandardMaterial({color:'#f6f1e3', roughness:0.85});
+const matBar = new THREE.MeshStandardMaterial({color:'#f2ece0', roughness:0.6});
+const matBarTop = new THREE.MeshStandardMaterial({color:'#e8dfc9', roughness:0.4});
+const matCloth = new THREE.MeshStandardMaterial({color:'#f9f6ec', roughness:0.95});
+const matGold = new THREE.MeshStandardMaterial({color:'#c8a15a', roughness:0.35, metalness:0.65});
+const matSeat = new THREE.MeshStandardMaterial({color:'#eee3cc', roughness:0.85});
+const matStage = new THREE.MeshStandardMaterial({color:'#3a2e24', roughness:0.7});
+const matDance = new THREE.MeshStandardMaterial({color:'#8a9a7a', roughness:0.4, metalness:0.05});
+const matRoof = new THREE.MeshStandardMaterial({color:'#cfc4ac', roughness:0.95, side:THREE.DoubleSide, transparent:true, opacity:0.85});
+const matTrunk = new THREE.MeshStandardMaterial({color:'#4a332a', roughness:0.95});
+const matBlossom = new THREE.MeshStandardMaterial({color:'#f9dce4', roughness:1});
+const matGlass = new THREE.MeshStandardMaterial({color:'#c9dce0', roughness:0.2, metalness:0.1, transparent:true, opacity:0.4});
+
+// ----- Floor (light oak planks) -----
+const floorGroup = new THREE.Group();
+scene.add(floorGroup);
+const floor = new THREE.Mesh(new THREE.BoxGeometry(ROOM.L, 0.05, ROOM.W), matFloor);
+floor.position.set(ROOM.L/2, -0.025, ROOM.W/2);
+floor.receiveShadow = true;
+floorGroup.add(floor);
+// plank lines running along the long axis
+for(let i=1;i<16;i++){
+  const s = new THREE.Mesh(new THREE.BoxGeometry(ROOM.L, 0.002, 0.015), matFloorStripe);
+  s.position.set(ROOM.L/2, 0.001, (ROOM.W/16)*i);
+  floorGroup.add(s);
+}
+// random plank butts (short cross lines to simulate plank ends)
+for(let i=0;i<40;i++){
+  const px = Math.random()*ROOM.L;
+  const pz = Math.floor(Math.random()*16)*(ROOM.W/16) + (ROOM.W/32);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.002, ROOM.W/16), matFloorStripe);
+  b.position.set(px, 0.0015, pz);
+  floorGroup.add(b);
+}
+
+// ----- Walls with openings -----
+// Walls built as a single group so they can be toggled as 'half' (cut-away) vs full.
+const wallsGroup = new THREE.Group();
+scene.add(wallsGroup);
+
+// helper: rect wall with optional openings (openings = array of {x,width,yStart,height} along that wall's local x)
+function makeWall(length, height, thickness, openings, material){
+  // Build using shape+holes extruded
+  const shape = new THREE.Shape();
+  shape.moveTo(0,0); shape.lineTo(length,0); shape.lineTo(length,height); shape.lineTo(0,height); shape.lineTo(0,0);
+  for(const o of openings){
+    const p = new THREE.Path();
+    const x0=o.x, x1=o.x+o.width, y0=o.yStart, y1=o.yStart+o.height;
+    p.moveTo(x0,y0); p.lineTo(x1,y0); p.lineTo(x1,y1); p.lineTo(x0,y1); p.lineTo(x0,y0);
+    shape.holes.push(p);
+  }
+  const geo = new THREE.ExtrudeGeometry(shape, {depth:thickness, bevelEnabled:false});
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  return mesh;
+}
+
+const WH = ROOM.H;
+const DOOR_H = 2.4;
+const WIN_Y = 1.1, WIN_H = 2.8;
+
+// South wall (facing rose garden) - colonnade style: wall behind + freestanding columns in front
+// Floor plan shows 5 openings; real photos show this side has pilasters/columns.
+{
+  const openings = [];
+  const bayW = 1.65;
+  const count = 5;
+  const spacing = (ROOM.L - count*bayW) / (count+1);
+  for(let i=0;i<count;i++){
+    const x = spacing + i*(bayW+spacing);
+    openings.push({x, width:bayW, yStart:0.1, height:3.2});
+  }
+  const w = makeWall(ROOM.L, WH, ROOM.wall, openings, matWall);
+  w.position.set(0, 0, -ROOM.wall);
+  wallsGroup.add(w);
+  for(const o of openings){
+    const g = new THREE.Mesh(new THREE.BoxGeometry(o.width-0.06, o.height-0.06, 0.02), matGlass);
+    g.position.set(o.x + o.width/2, o.yStart + o.height/2, -ROOM.wall/2);
+    wallsGroup.add(g);
+    // arched fanlight above (decorative)
+    const arch = new THREE.Mesh(new THREE.CylinderGeometry(o.width/2, o.width/2, 0.04, 24, 1, false, 0, Math.PI), matGlass);
+    arch.rotation.x = Math.PI/2; arch.rotation.z = 0;
+    arch.position.set(o.x + o.width/2, o.yStart + o.height + o.width/2 - 0.1, -ROOM.wall/2);
+    wallsGroup.add(arch);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(o.width+0.2, 0.15, ROOM.wall+0.05), matSkirt);
+    lintel.position.set(o.x+o.width/2, o.yStart+o.height+0.08, -ROOM.wall/2);
+    wallsGroup.add(lintel);
+  }
+  // Colonnade: decorative columns standing inside, ~0.6m in from wall, between each bay
+  // (colonnade columns removed per user request)
+  for(let i=0;i<=count;i++){
+    const cx = spacing/2 + i*(bayW+spacing) - (i===0?0:0);
+    const xCol = (i===0) ? spacing/2 : (spacing + i*bayW + (i-1)*spacing + spacing/2);
+    const colX = (i===0 ? spacing*0.5 : (spacing*(i+0.5) + i*bayW));
+    // simpler: just evenly space count+1 columns along room length at z=0.6
+    const colX2 = ((i+0.5)/(count+1)) * ROOM.L;
+    const colZ = 0.5;
+    // columns hidden
+  }
+}
+
+// North wall - central alcove opening flanked by 2 doors + mirror in the alcove opening header
+const ALCOVE = { w: 6.4, d: 4.0, archW: 6.0 };
+const alcCx = ROOM.L/2;
+const alcZ0 = ROOM.W;
+{
+  const archLeftEnd = alcCx - ALCOVE.archW/2;
+  const archRightStart = alcCx + ALCOVE.archW/2;
+  // Two flanking doors removed per user request
+  const leftOpenings = [];
+  const wLeft = makeWall(archLeftEnd, WH, ROOM.wall, leftOpenings, matWall);
+  wLeft.position.set(0, 0, alcZ0);
+  wallsGroup.add(wLeft);
+  const rightLen = ROOM.L - archRightStart;
+  const rightOpeningsLocal = [];
+  const wRight = makeWall(rightLen, WH, ROOM.wall, rightOpeningsLocal, matWall);
+  wRight.position.set(archRightStart, 0, alcZ0);
+  wallsGroup.add(wRight);
+
+  // Arch header above the opening
+  // No header/lintel/pediment — opening is a clean 6m gap, full wall height
+
+  // Alcove structure
+  const aBack = makeWall(ALCOVE.w, WH, ROOM.wall, [], matWall);
+  aBack.position.set(alcCx - ALCOVE.w/2, 0, alcZ0 + ALCOVE.d);
+  wallsGroup.add(aBack);
+  const aLeftW = makeWall(ALCOVE.d + ROOM.wall, WH, ROOM.wall, [], matWall);
+  aLeftW.rotation.set(0, -Math.PI/2, 0);
+  aLeftW.position.set(alcCx - ALCOVE.w/2, 0, alcZ0 + ALCOVE.d + ROOM.wall);
+  wallsGroup.add(aLeftW);
+  const aRightW = makeWall(ALCOVE.d + ROOM.wall, WH, ROOM.wall, [], matWall);
+  aRightW.rotation.set(0, -Math.PI/2, 0);
+  aRightW.position.set(alcCx + ALCOVE.w/2 + ROOM.wall, 0, alcZ0 + ALCOVE.d + ROOM.wall);
+  wallsGroup.add(aRightW);
+  const aFloor = new THREE.Mesh(new THREE.BoxGeometry(ALCOVE.w, 0.05, ALCOVE.d), matFloor);
+  aFloor.position.set(alcCx, -0.025, alcZ0 + ALCOVE.d/2);
+  aFloor.receiveShadow = true;
+  wallsGroup.add(aFloor);
+  const aCeil = new THREE.Mesh(new THREE.BoxGeometry(ALCOVE.w, 0.1, ALCOVE.d), matRoof);
+  aCeil.position.set(alcCx, WH + 0.05, alcZ0 + ALCOVE.d/2);
+  wallsGroup.add(aCeil);
+
+  // Dado rail + wainscot panels removed per user request
+  const dadoH = 1.1;
+  // (wainscot, dado cap meshes omitted)
+}
+
+// West wall (left short end) - 1650mm French door centre, arched windows either side, wainscot + sconces + panels (matches reference photo)
+{
+  const doorW = 1.65, doorH = 2.6;
+  const winW = 1.1, winH = 2.6;
+  const gap = 0.15; // between door and windows
+  const doorX = ROOM.W/2 - doorW/2;
+  const winLX = doorX - gap - winW;
+  const winRX = doorX + doorW + gap;
+  const openings = [
+    {x:winLX, width:winW, yStart:0.2, height:winH},
+    {x:doorX, width:doorW, yStart:0.1, height:doorH},
+    {x:winRX, width:winW, yStart:0.2, height:winH},
+  ];
+  const w = makeWall(ROOM.W, WH, ROOM.wall, openings, matWall);
+  w.rotation.set(0, Math.PI/2, 0);
+  w.position.set(0, 0, 0);
+  wallsGroup.add(w);
+
+  // Glazing in each opening + fanlight arch above the openings (single architrave spans all 3)
+  for(const o of openings){
+    const g = new THREE.Mesh(new THREE.BoxGeometry(0.02, o.height-0.06, o.width-0.06), matGlass);
+    g.position.set(-ROOM.wall/2, o.yStart + o.height/2, o.x + o.width/2);
+    wallsGroup.add(g);
+    // glazing bars (vertical)
+    for(let i=1;i<4;i++){
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, o.height-0.1, 0.02), matSkirt);
+      bar.position.set(-ROOM.wall/2 - 0.015, o.yStart + o.height/2, o.x + (o.width*i/4));
+      wallsGroup.add(bar);
+    }
+    // horizontal glazing bar
+    for(const fy of [o.yStart + o.height*0.35, o.yStart + o.height*0.7]){
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, o.width-0.06), matSkirt);
+      bar.position.set(-ROOM.wall/2 - 0.015, fy, o.x + o.width/2);
+      wallsGroup.add(bar);
+    }
+  }
+
+  // Unified architrave surround around all 3 openings (single wide frame like the photo)
+  const surroundX0 = winLX - 0.1;
+  const surroundX1 = winRX + winW + 0.1;
+  const surroundW = surroundX1 - surroundX0;
+  const surroundY = Math.max(doorH, winH) + 0.25;
+  // top lintel
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(ROOM.wall+0.1, 0.16, surroundW + 0.2), matSkirt);
+  lintel.position.set(-ROOM.wall/2, surroundY, (surroundX0 + surroundX1)/2);
+  wallsGroup.add(lintel);
+  // vertical jambs at surround ends
+  for(const sx of [surroundX0 - 0.05, surroundX1 + 0.05]){
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(ROOM.wall+0.1, surroundY, 0.1), matSkirt);
+    jamb.position.set(-ROOM.wall/2, surroundY/2, sx);
+    wallsGroup.add(jamb);
+  }
+
+  // Wainscot (below 1.1m) on either side of the surround
+  const wainH = 1.1;
+  for(const seg of [[0.05, surroundX0 - 0.05], [surroundX1 + 0.05, ROOM.W - 0.05]]){
+    const [z0, z1] = seg;
+    const segW = z1 - z0;
+    if(segW <= 0) continue;
+    const wain = new THREE.Mesh(new THREE.BoxGeometry(0.02, wainH, segW), matSkirt);
+    wain.position.set(-ROOM.wall/2 + 0.01, wainH/2, (z0+z1)/2);
+    wallsGroup.add(wain);
+    // dado cap rail
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, segW), matSkirt);
+    cap.position.set(-ROOM.wall/2 + 0.02, wainH, (z0+z1)/2);
+    wallsGroup.add(cap);
+  }
+
+  // Decorative wall panels (raised moulding rectangles) above the wainscot on either side
+  for(const seg of [[0.3, surroundX0 - 0.3], [surroundX1 + 0.3, ROOM.W - 0.3]]){
+    const [z0, z1] = seg;
+    const segW = z1 - z0;
+    if(segW < 0.8) continue;
+    const pY0 = wainH + 0.2, pY1 = surroundY - 0.15;
+    const pH = pY1 - pY0;
+    // outer frame lines (thin box)
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.015, pH, segW), matSkirt);
+    frame.position.set(-ROOM.wall/2 + 0.005, (pY0+pY1)/2, (z0+z1)/2);
+    wallsGroup.add(frame);
+    // top/bottom/side rails as thin strips to suggest raised panel outline
+    const rails = [
+      {sz: segW, sy: 0.04, cy: pY0},              // bottom
+      {sz: segW, sy: 0.04, cy: pY1},              // top
+    ];
+    for(const r of rails){
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.025, r.sy, r.sz), matSkirt);
+      m.position.set(-ROOM.wall/2 + 0.008, r.cy, (z0+z1)/2);
+      wallsGroup.add(m);
+    }
+    for(const sz of [z0, z1]){
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.025, pH, 0.04), matSkirt);
+      m.position.set(-ROOM.wall/2 + 0.008, (pY0+pY1)/2, sz);
+      wallsGroup.add(m);
+    }
+  }
+
+  // Wall sconces (2, on either side of the surround, ~2m up)
+  for(const sz of [surroundX0 - 0.8, surroundX1 + 0.8]){
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.12), new THREE.MeshStandardMaterial({color:'#3a2a1c', roughness:0.5, metalness:0.6}));
+    back.position.set(-ROOM.wall/2 + 0.02, 2.0, sz);
+    wallsGroup.add(back);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.15, 8), new THREE.MeshStandardMaterial({color:'#3a2a1c', roughness:0.5, metalness:0.6}));
+    arm.rotation.z = Math.PI/2;
+    arm.position.set(-ROOM.wall/2 + 0.09, 2.05, sz);
+    wallsGroup.add(arm);
+    const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.1), new THREE.MeshStandardMaterial({color:'#fff4d0', emissive:'#ffddaa', emissiveIntensity:0.8, transparent:true, opacity:0.9}));
+    lantern.position.set(-ROOM.wall/2 + 0.17, 2.05, sz);
+    wallsGroup.add(lantern);
+  }
+}
+
+// East wall (right short end) - door opening only, no decor
+{
+  const openings = [
+    {x:ROOM.W/2 - 1.5, width:3.0, yStart:0.1, height:3.6}
+  ];
+  const w = makeWall(ROOM.W, WH, ROOM.wall, openings, matWall);
+  w.rotation.set(0, -Math.PI/2, 0);
+  w.position.set(ROOM.L, 0, ROOM.W);
+  wallsGroup.add(w);
+  // no glass / fanlight / trim
+}
+
+// Skirting (continuous around inside)
+function addSkirt(){
+  const h = 0.15;
+  const pts = [
+    [[0,0],[ROOM.L,0]],        // south - skipping where openings are (rough)
+    [[0,ROOM.W],[ROOM.L,ROOM.W]],
+    [[0,0],[0,ROOM.W]],
+    [[ROOM.L,0],[ROOM.L,ROOM.W]],
+  ];
+  for(const [a,b] of pts){
+    const dx=b[0]-a[0], dz=b[1]-a[1];
+    const len = Math.hypot(dx,dz);
+    const sk = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.02), matSkirt);
+    sk.position.set((a[0]+b[0])/2, h/2, (a[1]+b[1])/2);
+    const ang = Math.atan2(dz,dx);
+    sk.rotation.y = -ang;
+    // push against wall by 0.01 inward (skirts on inside)
+    wallsGroup.add(sk);
+  }
+}
+addSkirt();
+
+// Cornice line at top of walls (inside)
+{
+  const h = 0.18;
+  const corniceY = ROOM.H - 0.15;
+  const pieces = [
+    {pos:[ROOM.L/2, corniceY, 0.01], size:[ROOM.L, h, 0.06], rot:0},
+    {pos:[ROOM.L/2, corniceY, ROOM.W-0.01], size:[ROOM.L, h, 0.06], rot:0},
+    {pos:[0.01, corniceY, ROOM.W/2], size:[ROOM.W, h, 0.06], rot:Math.PI/2},
+    {pos:[ROOM.L-0.01, corniceY, ROOM.W/2], size:[ROOM.W, h, 0.06], rot:Math.PI/2},
+  ];
+  for(const p of pieces){
+    const m = new THREE.Mesh(new THREE.BoxGeometry(...p.size), matSkirt);
+    m.position.set(...p.pos); m.rotation.y = p.rot;
+    wallsGroup.add(m);
+  }
+}
+
+// Pilasters along long walls (decorative)
+for(let i=0;i<6;i++){
+  const xs = (ROOM.L/6)*i + ROOM.L/12;
+  for(const z of [0.05, ROOM.W-0.05]){
+    // Skip pilasters on north wall that fall inside the alcove opening
+    if(z > ROOM.W/2 && Math.abs(xs - ROOM.L/2) < ALCOVE.archW/2 + 0.2) continue;
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.2, ROOM.H-0.3, 0.08), matSkirt);
+    pil.position.set(xs, (ROOM.H-0.3)/2, z);
+    wallsGroup.add(pil);
+  }
+}
+
+// ----- Roof (toggleable) -----
+const roofGroup = new THREE.Group();
+scene.add(roofGroup);
+{
+  // simple slightly-pitched coffered ceiling
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(ROOM.L+ROOM.wall*2, 0.15, ROOM.W+ROOM.wall*2), matRoof);
+  ceil.position.set(ROOM.L/2, ROOM.H+0.075, ROOM.W/2);
+  roofGroup.add(ceil);
+  // coffer grid
+  for(let i=1;i<6;i++){
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, ROOM.W), matSkirt);
+    b.position.set((ROOM.L/6)*i, ROOM.H - 0.05, ROOM.W/2);
+    roofGroup.add(b);
+  }
+  for(let j=1;j<3;j++){
+    const b = new THREE.Mesh(new THREE.BoxGeometry(ROOM.L, 0.1, 0.08), matSkirt);
+    b.position.set(ROOM.L/2, ROOM.H - 0.05, (ROOM.W/3)*j);
+    roofGroup.add(b);
+  }
+}
+
+// Chandeliers (3 along centerline)
+const chandGroup = new THREE.Group();
+scene.add(chandGroup);
+for(let i=0;i<3;i++){
+  const cx = (ROOM.L/4)*(i+1);
+  const cz = ROOM.W/2;
+  // chain
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,1.6), matGold);
+  chain.position.set(cx, ROOM.H-0.8, cz);
+  chandGroup.add(chain);
+  // body
+  const body = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 8, 24), matGold);
+  body.position.set(cx, ROOM.H-1.7, cz); body.rotation.x = Math.PI/2;
+  chandGroup.add(body);
+  // candles
+  for(let k=0;k<8;k++){
+    const a = (k/8)*Math.PI*2;
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.15), matGold);
+    c.position.set(cx+Math.cos(a)*0.45, ROOM.H-1.58, cz+Math.sin(a)*0.45);
+    chandGroup.add(c);
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.03,8,8), new THREE.MeshBasicMaterial({color:0xffd880}));
+    flame.position.set(cx+Math.cos(a)*0.45, ROOM.H-1.48, cz+Math.sin(a)*0.45);
+    chandGroup.add(flame);
+  }
+  // point light
+  const pl = new THREE.PointLight(0xffd39a, 0.6, 14, 2);
+  pl.position.set(cx, ROOM.H-1.6, cz);
+  chandGroup.add(pl);
+}
+
+// ----- Stage (left end, 2m deep, full width minus margin, 0.3m high) -----
+const stageGroup = new THREE.Group();
+scene.add(stageGroup);
+{
+  const depth = 2.0, h = 0.3, margin = 0.3;
+  const w = ROOM.W - margin*2;
+  const top = new THREE.Mesh(new THREE.BoxGeometry(depth, h, w), matStage);
+  top.position.set(ROOM.L - depth/2, h/2, ROOM.W/2);
+  top.castShadow = true; top.receiveShadow = true;
+  stageGroup.add(top);
+  // front fascia drape
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.02, h+0.05, w), new THREE.MeshStandardMaterial({color:'#2a1f18', roughness:1}));
+  fascia.position.set(ROOM.L - depth, h/2, ROOM.W/2);
+  stageGroup.add(fascia);
+  // step
+  const step = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 1.2), matStage);
+  step.position.set(ROOM.L - depth - 0.15, 0.075, ROOM.W/2);
+  stageGroup.add(step);
+  // Forestage apron: 1m deep, half height (0.15m), full stage width — projects out from front
+  const apronDepth = 1.0, apronH = 0.15;
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(apronDepth, apronH, w), matStage);
+  apron.position.set(ROOM.L - depth - apronDepth/2, apronH/2, ROOM.W/2);
+  apron.castShadow = true; apron.receiveShadow = true;
+  stageGroup.add(apron);
+  // apron front fascia
+  const apronFascia = new THREE.Mesh(new THREE.BoxGeometry(0.02, apronH + 0.04, w), new THREE.MeshStandardMaterial({color:'#2a1f18', roughness:1}));
+  apronFascia.position.set(ROOM.L - depth - apronDepth, apronH/2, ROOM.W/2);
+  stageGroup.add(apronFascia);
+}
+
+// ----- Water fountain in the centre of the alcove -----
+const fountainGroup = new THREE.Group();
+scene.add(fountainGroup);
+{
+  const fx = alcCx, fz = alcZ0 + ALCOVE.d/2;
+  // outer pool basin
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.35, 40), matSkirt);
+  basin.position.set(fx, 0.175, fz);
+  basin.castShadow = true; basin.receiveShadow = true;
+  fountainGroup.add(basin);
+  // rim
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.06, 10, 40), matBarTop);
+  rim.rotation.x = Math.PI/2;
+  rim.position.set(fx, 0.35, fz);
+  fountainGroup.add(rim);
+  // water surface
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.04, 0.02, 40),
+    new THREE.MeshStandardMaterial({color:'#9ec9d6', roughness:0.15, metalness:0.3, transparent:true, opacity:0.85}));
+  water.position.set(fx, 0.33, fz);
+  fountainGroup.add(water);
+  // central pedestal
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.8, 16), matBarTop);
+  ped.position.set(fx, 0.73, fz);
+  fountainGroup.add(ped);
+  // upper bowl
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.35, 0.18, 24), matBarTop);
+  bowl.position.set(fx, 1.22, fz);
+  fountainGroup.add(bowl);
+  // spout
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.35, 12), matBarTop);
+  spout.position.set(fx, 1.5, fz);
+  fountainGroup.add(spout);
+  // water jet (translucent cone)
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.12, 0.5, 12),
+    new THREE.MeshStandardMaterial({color:'#bfe0ea', roughness:0.1, transparent:true, opacity:0.55}));
+  jet.position.set(fx, 1.9, fz);
+  fountainGroup.add(jet);
+}
+
+// ----- Long top table (3.6 x 0.9m, seats 6) in front of the fountain alcove -----
+const topTableGroup = new THREE.Group();
+scene.add(topTableGroup);
+{
+  const TT = { L: 3.6, W: 0.9, H: 0.76 };
+  // Centre of top table: in front of alcove opening (which is at ROOM.L/2, z=ROOM.W).
+  // Long axis runs along X (parallel to north wall). Place so the chairs (on south side) sit ~0.4m inside the room from the alcove threshold.
+  const tx = ROOM.L/2;
+  const tz = ROOM.W - 0.55;  // table centre 0.55m south of north wall → back of table flush with wall line, front of table ~1m into room, chairs a bit further in
+  // cloth (note: X is the long axis now)
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(TT.L, TT.H, TT.W), matCloth);
+  cloth.position.set(tx, TT.H/2, tz);
+  cloth.castShadow = true; cloth.receiveShadow = true;
+  topTableGroup.add(cloth);
+  // top
+  const top = new THREE.Mesh(new THREE.BoxGeometry(TT.L + 0.04, 0.03, TT.W + 0.04), matCloth);
+  top.position.set(tx, TT.H + 0.015, tz);
+  topTableGroup.add(top);
+  // runner + candles (runs along X)
+  const runner = new THREE.Mesh(new THREE.BoxGeometry(TT.L - 0.4, 0.05, 0.25), new THREE.MeshStandardMaterial({color:'#9ab08a', roughness:1}));
+  runner.position.set(tx, TT.H + 0.05, tz);
+  topTableGroup.add(runner);
+  for(let i=0;i<5;i++){
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.22,8), new THREE.MeshStandardMaterial({color:'#fff8e4', roughness:0.8}));
+    c.position.set(tx - 1.2 + i*0.6, TT.H + 0.16, tz);
+    topTableGroup.add(c);
+  }
+  // 6 chairs on the NORTH side of the table — guests face the room (-Z)
+  const seatSpacing = TT.L / 6;
+  for(let i=0;i<6;i++){
+    const ch = makeChair();
+    ch.position.set(tx - TT.L/2 + seatSpacing/2 + i*seatSpacing, 0, tz + TT.W/2 + 0.05);
+    ch.rotation.y = Math.PI; // face -Z, toward the room
+    topTableGroup.add(ch);
+  }
+}
+
+// ----- Bar (half-ring, semicircle, opening at back/north) -----
+// Per reference: R1200 inner, R1869 outer, H 1150, top thickness 36
+// Half = semicircle. Opening at "back" = facing the north wall (cloisters/hall side)
+// Place in top-right corner with 1.3m clearance from both walls (tree needs 1.3m from wall, 2.7m diameter => tree centre ~1.3m+1.35m from wall? user said "1.3m from wall due to being 2.7m diameter at widest" meaning nearest edge of foliage is 1.3m inward... actually if tree dia=2.7m and set 1.3m from wall, centre is 1.3+1.35=2.65m from wall. Let's interpret: tree centre 1.3m + 1.35m = 2.65m from wall on both sides so it touches the walls? Re-read: "needs to be 1.3m from the wall due to being 2.7m diameter at its widest". So the tree trunk/centre is 1.3m from wall? That would put foliage (1.35m radius) 0.05m into wall - no. Likely: the centre must be at least 1.35m from wall; 1.3m is the stated clearance requirement for bar placement. Go with: tree centre at 1.35m from each wall (so canopy touches wall exactly). Bar wraps around tree.
+//
+// Simpler interpretation: bar's OUTER RADIUS is 1.869m. Place bar so bar outer edge is roughly against walls, opening faces back-left (into the room), and the tree sits in the middle of the bar's semicircle.
+
+const barGroup = new THREE.Group();
+barGroup.userData.isBar = true;
+scene.add(barGroup);
+
+// Bar geometry: extruded ring-sector
+function makeBarSegment(innerR, outerR, thetaStart, thetaEnd, height, material){
+  const shape = new THREE.Shape();
+  const seg = 24;
+  // outer arc
+  for(let i=0;i<=seg;i++){
+    const t = thetaStart + (thetaEnd-thetaStart)*(i/seg);
+    const x = Math.cos(t)*outerR, y = Math.sin(t)*outerR;
+    if(i===0) shape.moveTo(x,y); else shape.lineTo(x,y);
+  }
+  // inner arc back
+  for(let i=seg;i>=0;i--){
+    const t = thetaStart + (thetaEnd-thetaStart)*(i/seg);
+    const x = Math.cos(t)*innerR, y = Math.sin(t)*innerR;
+    shape.lineTo(x,y);
+  }
+  const geo = new THREE.ExtrudeGeometry(shape, {depth:height, bevelEnabled:false});
+  geo.rotateX(-Math.PI/2); // lay flat
+  const m = new THREE.Mesh(geo, material);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+// Bar placement: top-right corner
+// Tree centre defines bar centre
+const BAR = {
+  inner: 1.2,     // 1200mm
+  outer: 1.869,   // 1869mm  
+  height: 1.15,   // 1150mm
+  topThk: 0.036   // 36mm
+};
+// Tree centre: 1.35m from north wall AND 1.35m from east wall — canopy just touches walls.
+// User specified "1.3m from wall" — we'll use 1.35m so the 2.7m canopy truly fits with foliage kissing the wall; close enough to stated constraint.
+const treeCx = 1.30;
+const treeCz = ROOM.W - 1.30;
+barGroup.position.set(treeCx, 0, treeCz);
+
+// Bar is centred on tree, opening faces "back" = towards the opposite corner (into room, SW direction)
+// Semicircle spanning the walls-facing half: opening faces 225° (towards room interior SW)
+// i.e. bar solid from 315° (NE) sweeping clockwise to 135° via NE/E/S... easiest: solid from angle -45° to 135° in standard math angles? Let's pick: bar covers from theta= -45° to +135° (the half facing the walls / NE corner). Opening faces 180° to 360° (toward room).
+// In our XZ coords: X = east, Z = south (negative Z = north wall). Tree is near NE corner => bar should wrap around tree on N & E sides.
+// Using angle theta measured in XZ where angle 0 = +X (east). North = -Z => angle -90° (or 270°).
+// Walls near tree: east wall (angle 0°) and north wall (angle 270° / -90°).
+// So bar solid from angle -180° (west) going CCW through -90° (north) to 0° (east) would be 180° covering west-north-east — but we want bar to wrap the tree protecting the N+E corner. Actually opening faces "back" which user means opening faces the corner (so bartenders stand with their backs to the walls). Hmm re-read: "semi circle. opening at back." — in the photos, the bar is a C-shape with the tree inside; bartenders stand inside the C, backs to the tree, guests approach from the front. If opening is "at back" meaning opening faces the walls (bartenders stand with backs to guests? no) — OR opening is at the back of the bar / rear = guests face the curved front.
+// Most practical: bar is a C with the opening facing the NE corner walls (so bartenders enter from the wall side, counter faces the room). That matches photos where a small gap at the back allows staff access.
+// Angle: solid arc faces the room (SW direction). Solid from angle +45° (SE, toward room south) sweeping through 135° (SW/W) ... to 225° (NW/N side toward north wall)? That's 180°. Opening gap faces NE between 225°→405°(45°).
+// Let's implement: solid from theta = 45° (pi/4) to 225° (5pi/4). Opening faces between 225° and 45° (passing through 315° NE corner).
+// Rotated 90° CCW
+// +180°
+const t0 = -Math.PI * 0.25;
+const t1 = Math.PI * 0.75;
+
+// Split into 3 counter segments (like reference has multiple segments)
+const segCount = 4;
+for(let i=0;i<segCount;i++){
+  const a = t0 + ((t1-t0)/segCount)*i;
+  const b = t0 + ((t1-t0)/segCount)*(i+1);
+  const seg = makeBarSegment(BAR.inner, BAR.outer, a, b-0.005, BAR.height, matBar);
+  seg.position.set(0, 0, 0);
+  barGroup.add(seg);
+  // panel detail lines (vertical grooves)
+  // skip for simplicity; rendered look sufficient
+}
+// Bar top (ring sector with slight overhang)
+{
+  const top = makeBarSegment(BAR.inner-0.02, BAR.outer+0.04, t0-0.01, t1+0.01, BAR.topThk, matBarTop);
+  top.position.set(0, BAR.height, 0);
+  barGroup.add(top);
+}
+// Subtle glow strip under top
+{
+  const strip = makeBarSegment(BAR.outer+0.02, BAR.outer+0.045, t0, t1, 0.02, new THREE.MeshStandardMaterial({color:0xfff3cc, emissive:0xffddaa, emissiveIntensity:0.6}));
+  strip.position.set(0, BAR.height - 0.03, 0);
+  barGroup.add(strip);
+}
+// Panel frames (square panels on outer face) — draw decorative rectangles
+{
+  const panelsPerSeg = 2;
+  for(let i=0;i<segCount;i++){
+    const aMid = t0 + ((t1-t0)/segCount)*(i+0.5);
+    for(let p=0;p<panelsPerSeg;p++){
+      const off = (p - (panelsPerSeg-1)/2) * 0.35;
+      const angle = aMid + off/BAR.outer;
+      const x = Math.cos(angle)*(BAR.outer+0.005);
+      const z = Math.sin(angle)*(BAR.outer+0.005);
+      const panel = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.28, 0.6),
+        new THREE.MeshStandardMaterial({color:'#e5dcc5', roughness:0.7})
+      );
+      panel.position.set(x, 0.55, z);
+      panel.lookAt(treeCx + x + Math.cos(angle), 0.55, treeCz + z + Math.sin(angle));
+      barGroup.add(panel);
+    }
+  }
+}
+
+// ----- Cherry blossom tree -----
+const treeGroup = new THREE.Group();
+treeGroup.position.set(treeCx, 0, treeCz);
+scene.add(treeGroup);
+{
+  // trunk
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.4, 12), matTrunk);
+  trunk.position.set(0, 0.7, 0);
+  trunk.castShadow = true;
+  treeGroup.add(trunk);
+  // a couple of branching cylinders
+  for(let i=0;i<4;i++){
+    const a = (i/4)*Math.PI*2;
+    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 1.0, 8), matTrunk);
+    br.position.set(Math.cos(a)*0.2, 1.5, Math.sin(a)*0.2);
+    br.rotation.z = Math.cos(a)*0.5;
+    br.rotation.x = Math.sin(a)*0.5;
+    treeGroup.add(br);
+  }
+  // canopy: overall diameter 2.7m, total tree height capped at 3.0m
+  const canopyY = 1.85;
+  const canopyR = 1.35;
+  const clusters = 32;
+  for(let i=0;i<clusters;i++){
+    const u = Math.random();
+    const v = Math.random();
+    const theta = u * Math.PI * 2;
+    const phi = Math.acos(2*v - 1);
+    const r = canopyR * (0.6 + Math.random()*0.4);
+    const x = r*Math.sin(phi)*Math.cos(theta);
+    const y = canopyY + r*Math.cos(phi)*0.6;
+    const z = r*Math.sin(phi)*Math.sin(theta);
+    if(y < 1.6) continue; // keep above trunk
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.35 + Math.random()*0.2, 10, 10), matBlossom);
+    s.position.set(x,y,z);
+    s.castShadow = true;
+    treeGroup.add(s);
+  }
+}
+
+// ----- Tables (Ø 1.8m round, seats 10) + Chiavari chairs -----
+const tablesGroup = new THREE.Group();
+scene.add(tablesGroup);
+
+function makeTable(cx, cz, seats=8){
+  const g = new THREE.Group();
+  g.userData.isTable = true;
+  // tablecloth (draping cylinder)
+  const cloth = new THREE.Mesh(new THREE.CylinderGeometry(0.914, 0.96, 0.76, 24), matCloth); // 6ft Ø = 1.829m
+  cloth.position.set(0, 0.38, 0);
+  cloth.castShadow = true; cloth.receiveShadow = true;
+  g.add(cloth);
+  // top disc
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.914, 0.914, 0.02, 32), matCloth);
+  top.position.set(0, 0.77, 0);
+  g.add(top);
+  // centrepiece (small greenery ball)
+  const cp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshStandardMaterial({color:'#9ab08a', roughness:1}));
+  cp.position.set(0, 0.95, 0);
+  g.add(cp);
+  // candles
+  for(let i=0;i<4;i++){
+    const a=(i/4)*Math.PI*2;
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.015,0.18,8), new THREE.MeshStandardMaterial({color:'#fff8e4', roughness:0.8}));
+    c.position.set(Math.cos(a)*0.3, 0.88, Math.sin(a)*0.3);
+    g.add(c);
+  }
+  // chairs around (tucked halfway under the table)
+  for(let i=0;i<seats;i++){
+    const a = (i/seats)*Math.PI*2;
+    const r = 0.99;
+    const ch = makeChair();
+    ch.position.set(Math.cos(a)*r, 0, Math.sin(a)*r);
+    ch.rotation.y = -a + Math.PI/2 + Math.PI; // rotated 180°, backs to table
+    g.add(ch);
+  }
+  g.position.set(cx, 0, cz);
+  return g;
+}
+
+function makeChair(){
+  const g = new THREE.Group();
+  // seat
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.42), matGold);
+  seat.position.set(0, 0.46, 0);
+  seat.castShadow = true;
+  g.add(seat);
+  // cushion
+  const cush = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.38), matSeat);
+  cush.position.set(0, 0.5, 0);
+  g.add(cush);
+  // back
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.03), matGold);
+  back.position.set(0, 0.74, -0.2);
+  g.add(back);
+  // legs
+  for(const [lx,lz] of [[-0.18,-0.18],[0.18,-0.18],[-0.18,0.18],[0.18,0.18]]){
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.46, 0.03), matGold);
+    leg.position.set(lx, 0.23, lz);
+    g.add(leg);
+  }
+  // ornate spindles on back (just 3 vertical)
+  for(let i=-1;i<=1;i++){
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.45,6), matGold);
+    sp.position.set(i*0.12, 0.73, -0.2);
+    g.add(sp);
+  }
+  return g;
+}
+
+// --- Table layout with persistence ---
+const STORAGE_KEY = 'euridge.ballroom.tablePositions';
+function loadSavedPositions(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return null;
+    const arr = JSON.parse(raw);
+    if(!Array.isArray(arr)) return null;
+    return arr;
+  }catch(e){ return null; }
+}
+function saveTablePositions(){
+  const arr = tablesGroup.children
+    .filter(t => t.userData && t.userData.isTable)
+    .map(t => [t.position.x, t.position.z]);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
+}
+
+function layoutTables(n){
+  tablesGroup.clear();
+  // If we have saved positions, use them first (allow user to restore custom layout)
+  const saved = loadSavedPositions();
+  if(saved && saved.length > 0){
+    for(const [cx,cz] of saved.slice(0, n)){
+      tablesGroup.add(makeTable(cx, cz, 8));
+    }
+    if(saved.length >= n){
+      hideWarn();
+      return saved.length;
+    }
+    // fewer saved than requested — fall through to place extras via auto-layout below, but keep saved
+    n = n - saved.length;
+  }
+  const MIN_SPACING = 2.1; // minimum centre-to-centre between tables (Ø1.8 + walk gap)
+  const exclude = (x,z)=>{
+    if(x > ROOM.L - 3.8) return true; // stage + apron zone on east
+    const d = Math.hypot(x-barGroup.position.x, z-barGroup.position.z);
+    if(d < BAR.outer + 1.2) return true;
+    // top table + chair zone in front of alcove (central, north side)
+    if(Math.abs(x - ROOM.L/2) < 2.4 && z > ROOM.W - 2.0) return true;
+    return false;
+  };
+  // Try candidate row pairs and find a layout that fits n tables.
+  // Build a grid of candidate positions across a few row configs; pick the first config that produces >= n valid positions.
+  const xStart = 1.5, xEnd = ROOM.L - 4.2;
+  const rowConfigs = [
+    [2.0, 5.2],
+    [1.8, 4.2, 6.5],
+    [2.0, 4.3, 6.5],
+  ];
+  let best = [];
+  for(const rows of rowConfigs){
+    // generate staggered column positions
+    const colCount = Math.ceil((xEnd - xStart) / MIN_SPACING) + 1;
+    const colStep = (xEnd - xStart) / Math.max(1, colCount - 1);
+    const positions = [];
+    for(let r=0;r<rows.length;r++){
+      const z = rows[r];
+      const offset = (r % 2) ? colStep/2 : 0;
+      for(let c=0;c<colCount;c++){
+        const x = xStart + offset + c*colStep;
+        if(x > xEnd) continue;
+        if(exclude(x, z)) continue;
+        // ensure minimum spacing to existing chosen positions
+        let ok = true;
+        for(const [px,pz] of positions){
+          if(Math.hypot(x-px, z-pz) < MIN_SPACING) { ok = false; break; }
+        }
+        if(ok) positions.push([x,z]);
+      }
+    }
+    if(positions.length >= n){ best = positions.slice(0, n); break; }
+    if(positions.length > best.length) best = positions;
+  }
+  for(const [cx,cz] of best) tablesGroup.add(makeTable(cx, cz, 8));
+  if(best.length < n){
+    showWarn(`Only ${best.length + (saved?saved.length:0)} of ${n + (saved?saved.length:0)} tables fit without resizing. Reduce count or remove an obstacle.`);
+  } else {
+    hideWarn();
+  }
+  return best.length + (saved?saved.length:0);
+}
+
+function showWarn(msg){
+  let warn = document.getElementById('table-warn');
+  if(!warn){
+    warn = document.createElement('div');
+    warn.id = 'table-warn';
+    warn.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:20;background:#fff3e0;border:1px solid #d9a15a;color:#7a4b12;padding:10px 16px;border-radius:4px;font:13px/1.4 system-ui;box-shadow:0 4px 14px rgba(0,0,0,.15)';
+    document.body.appendChild(warn);
+  }
+  warn.textContent = msg;
+  warn.style.display = 'block';
+}
+function hideWarn(){
+  const warn = document.getElementById('table-warn');
+  if(warn) warn.style.display = 'none';
+}
+
+let currentTableCount = window.TWEAKS.tableCount;
+layoutTables(currentTableCount);
+
+// ----- Dimensions overlay (toggleable) -----
+const dimsGroup = new THREE.Group();
+scene.add(dimsGroup);
+function mkLine(a,b,color='#8a6a3b'){
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
+  return new THREE.Line(g, new THREE.LineBasicMaterial({color}));
+}
+function mkLabel(text, pos){
+  const cnv = document.createElement('canvas');
+  cnv.width=256; cnv.height=64;
+  const ctx = cnv.getContext('2d');
+  ctx.fillStyle = '#fbf8f1'; ctx.fillRect(0,0,256,64);
+  ctx.strokeStyle = '#8a6a3b'; ctx.strokeRect(0.5,0.5,255,63);
+  ctx.fillStyle = '#1a1815'; ctx.font = '24px Menlo, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 32);
+  const tex = new THREE.CanvasTexture(cnv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true}));
+  sp.scale.set(1.6, 0.4, 1);
+  sp.position.set(...pos);
+  return sp;
+}
+// overall length
+dimsGroup.add(mkLine([0, 0.05, -1], [ROOM.L, 0.05, -1]));
+dimsGroup.add(mkLine([0, 0.05, -1.1], [0, 0.05, -0.9]));
+dimsGroup.add(mkLine([ROOM.L, 0.05, -1.1], [ROOM.L, 0.05, -0.9]));
+dimsGroup.add(mkLabel('23 200 mm', [ROOM.L/2, 0.2, -1]));
+// width
+dimsGroup.add(mkLine([-1, 0.05, 0], [-1, 0.05, ROOM.W]));
+dimsGroup.add(mkLine([-1.1, 0.05, 0], [-0.9, 0.05, 0]));
+dimsGroup.add(mkLine([-1.1, 0.05, ROOM.W], [-0.9, 0.05, ROOM.W]));
+dimsGroup.add(mkLabel('8 150 mm', [-1, 0.2, ROOM.W/2]));
+// bar callout
+dimsGroup.add(mkLine([treeCx, 0.05, treeCz], [treeCx+BAR.outer+0.8, 0.05, treeCz]));
+dimsGroup.add(mkLabel('R 1869 / R 1200', [treeCx+1.5, 0.2, treeCz-0.3]));
+dimsGroup.visible = false;
+
+// ----- Tweaks plumbing -----
+const TW = window.TWEAKS;
+function applyTweaks(){
+  roofGroup.visible = !!TW.roof;
+  chandGroup.visible = !!TW.roof || true; // keep chandeliers visible when roof off too? show always
+  // walls: full = all walls, half = south+west+north skirt (cut-away NE), off = hide
+  wallsGroup.visible = TW.walls !== 'off';
+  if(TW.walls === 'half'){
+    // Hide north wall & east wall children for cut-away? Walls were added in order: south, north, west, east plus skirts/cornices/pilasters.
+    wallsGroup.children.forEach((c,i)=>{ c.visible = true; });
+    // crude: iterate and hide meshes whose centre is near north(z=ROOM.W) OR east(x=ROOM.L)
+    wallsGroup.children.forEach((c)=>{
+      const p = new THREE.Vector3(); c.getWorldPosition(p);
+      if(p.z > ROOM.W - 0.1 && p.y < ROOM.H - 0.05) c.visible = false;
+      if(p.x > ROOM.L - 0.1 && p.y < ROOM.H - 0.05) c.visible = false;
+    });
+  } else if(TW.walls === 'full'){
+    wallsGroup.children.forEach(c=> c.visible = true);
+  }
+  tablesGroup.visible = !!TW.tables;
+  // chairs inside tablesGroup — toggle chair meshes (depth 2)
+  tablesGroup.traverse(obj=>{
+    if(obj.userData && obj.userData.isChair) obj.visible = !!TW.chairs;
+  });
+  // tag chairs on first pass
+  tablesGroup.traverse(obj=>{
+    // chairs are Groups whose children include multiple meshes with matGold; detect by position y around 0..0.9 and parent is a table group sub
+  });
+  if(typeof fountainGroup !== 'undefined') fountainGroup.visible = !!TW.fountain;
+  if(typeof topTableGroup !== 'undefined') topTableGroup.visible = !!TW.toptable;
+  stageGroup.visible = !!TW.stage;
+  dimsGroup.visible = !!TW.dims;
+}
+// Tag chairs: chairs are the Groups added to a table group (not the cloth/top/etc which are Meshes). We'll mark them.
+tablesGroup.children.forEach(t=>{
+  t.children.forEach(child=>{
+    if(child.isGroup){ child.userData.isChair = true; }
+  });
+});
+applyTweaks();
+
+// Tweak buttons
+const tweaksEl = document.getElementById('tweaks');
+document.querySelectorAll('.tw-row .ctl button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const k = btn.dataset.tw;
+    const v = btn.dataset.v;
+    const parent = btn.parentElement;
+    parent.querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on');
+    let val = v;
+    if(v === '1') val = true; else if(v === '0') val = false;
+    TW[k] = val;
+    applyTweaks();
+    persist();
+  });
+});
+const tc = document.getElementById('tc'), tcVal = document.getElementById('tcVal');
+tc.value = TW.tableCount;
+tcVal.textContent = TW.tableCount;
+tc.addEventListener('input', ()=>{
+  TW.tableCount = +tc.value;
+  currentTableCount = TW.tableCount;
+  tcVal.textContent = tc.value;
+  const actual = layoutTables(TW.tableCount);
+  // re-tag chairs
+  tablesGroup.children.forEach(t=>{
+    t.children.forEach(child=>{
+      if(child.isGroup){ child.userData.isChair = true; }
+    });
+  });
+  applyTweaks();
+  persist();
+});
+
+function persist(){
+  try{
+    window.parent.postMessage({type:'__edit_mode_set_keys', edits: {
+      roof: TW.roof, walls: TW.walls, tables: TW.tables, chairs: TW.chairs,
+      fountain: TW.fountain, toptable: TW.toptable, stage: TW.stage, dims: TW.dims, tableCount: TW.tableCount
+    }}, '*');
+  }catch(e){}
+}
+
+// Edit mode host integration
+window.addEventListener('message', (e)=>{
+  const d = e.data||{};
+  if(d.type === '__activate_edit_mode'){ tweaksEl.classList.add('show'); }
+  if(d.type === '__deactivate_edit_mode'){ tweaksEl.classList.remove('show'); }
+});
+try{ window.parent.postMessage({type:'__edit_mode_available'}, '*'); }catch(e){}
+
+// ----- Views -----
+function setView(name){
+  const t = controls.target;
+  let pos;
+  switch(name){
+    case 'iso':  pos = [ROOM.L + 8, 14, ROOM.W + 10]; t.set(ROOM.L/2, 1.2, ROOM.W/2); break;
+    case 'plan': pos = [ROOM.L/2, 28, ROOM.W/2 + 0.01]; t.set(ROOM.L/2, 0, ROOM.W/2); break;
+    case 'front':pos = [ROOM.L/2, 3, ROOM.W + 14]; t.set(ROOM.L/2, 2.5, ROOM.W/2); break;
+    case 'bar':  pos = [barGroup.position.x + 4, 2.8, barGroup.position.z - 4]; t.set(barGroup.position.x, 1.4, barGroup.position.z); break;
+    case 'stage':pos = [ROOM.L - 6, 2.2, ROOM.W/2]; t.set(ROOM.L - 1, 1.0, ROOM.W/2); break;
+  }
+  camera.position.set(...pos);
+  controls.update();
+}
+let currentView = 'iso';
+document.querySelectorAll('.views button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('.views button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    currentView = b.dataset.view;
+    setView(currentView);
+    updateDragHint();
+  });
+});
+
+// ----- Table drag (active in Plan view) -----
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0); // y=0 ground
+const hitPoint = new THREE.Vector3();
+let draggingTable = null;
+let draggingBar = false;
+let dragOffset = new THREE.Vector3();
+
+const BAR_STORAGE_KEY = 'euridge.ballroom.barState';
+function saveBarState(){
+  localStorage.setItem(BAR_STORAGE_KEY, JSON.stringify({
+    x: barGroup.position.x, z: barGroup.position.z, rotY: barGroup.rotation.y
+  }));
+}
+function loadBarState(){
+  try{
+    const raw = localStorage.getItem(BAR_STORAGE_KEY);
+    if(!raw) return;
+    const s = JSON.parse(raw);
+    if(typeof s.x === 'number') barGroup.position.x = s.x;
+    if(typeof s.z === 'number') barGroup.position.z = s.z;
+    if(typeof s.rotY === 'number') barGroup.rotation.y = s.rotY;
+    treeGroup.position.x = barGroup.position.x;
+    treeGroup.position.z = barGroup.position.z;
+  }catch(e){}
+}
+loadBarState();
+
+function pickBar(ev){
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((ev.clientX - rect.left)/rect.width)*2 - 1;
+  ndc.y = -((ev.clientY - rect.top)/rect.height)*2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects([barGroup, treeGroup], true);
+  return hits.length ? barGroup : null;
+}
+
+function pickTable(ev){
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((ev.clientX - rect.left)/rect.width)*2 - 1;
+  ndc.y = -((ev.clientY - rect.top)/rect.height)*2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(tablesGroup.children, true);
+  if(!hits.length) return null;
+  // walk up to find the table root
+  let o = hits[0].object;
+  while(o && !(o.userData && o.userData.isTable)) o = o.parent;
+  return o;
+}
+
+function pointerNDC(ev){
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((ev.clientX - rect.left)/rect.width)*2 - 1;
+  ndc.y = -((ev.clientY - rect.top)/rect.height)*2 + 1;
+}
+
+function onPointerDown(ev){
+  if(currentView !== 'plan') return;
+  if(ev.button !== 0) return;
+  const t = pickTable(ev);
+  if(t){
+    draggingTable = t;
+    controls.enabled = false;
+    pointerNDC(ev);
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.ray.intersectPlane(dragPlane, hitPoint);
+    dragOffset.set(t.position.x - hitPoint.x, 0, t.position.z - hitPoint.z);
+    renderer.domElement.style.cursor = 'grabbing';
+    ev.preventDefault();
+    return;
+  }
+  const b = pickBar(ev);
+  if(b){
+    draggingBar = true;
+    controls.enabled = false;
+    pointerNDC(ev);
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.ray.intersectPlane(dragPlane, hitPoint);
+    dragOffset.set(barGroup.position.x - hitPoint.x, 0, barGroup.position.z - hitPoint.z);
+    renderer.domElement.style.cursor = 'grabbing';
+    ev.preventDefault();
+  }
+}
+function onPointerMove(ev){
+  if(draggingTable){
+    pointerNDC(ev);
+    raycaster.setFromCamera(ndc, camera);
+    if(!raycaster.ray.intersectPlane(dragPlane, hitPoint)) return;
+    const nx = hitPoint.x + dragOffset.x;
+    const nz = hitPoint.z + dragOffset.z;
+    const r = 1.0;
+    draggingTable.position.x = Math.max(r, Math.min(ROOM.L - r, nx));
+    draggingTable.position.z = Math.max(r, Math.min(ROOM.W - r, nz));
+    return;
+  }
+  if(draggingBar){
+    pointerNDC(ev);
+    raycaster.setFromCamera(ndc, camera);
+    if(!raycaster.ray.intersectPlane(dragPlane, hitPoint)) return;
+    const nx = hitPoint.x + dragOffset.x;
+    const nz = hitPoint.z + dragOffset.z;
+    const r = 2.1;
+    barGroup.position.x = Math.max(r, Math.min(ROOM.L - r, nx));
+    barGroup.position.z = Math.max(r - 1, Math.min(ROOM.W + ALCOVE.d - r, nz));
+    treeGroup.position.x = barGroup.position.x;
+    treeGroup.position.z = barGroup.position.z;
+    return;
+  }
+  if(currentView === 'plan'){
+    const t = pickTable(ev);
+    const b = !t && pickBar(ev);
+    renderer.domElement.style.cursor = (t || b) ? 'grab' : '';
+  }
+}
+function onPointerUp(){
+  if(draggingTable){
+    draggingTable = null;
+    controls.enabled = true;
+    renderer.domElement.style.cursor = '';
+    saveTablePositions();
+  } else if(draggingBar){
+    draggingBar = false;
+    controls.enabled = true;
+    renderer.domElement.style.cursor = '';
+    saveBarState();
+  }
+}
+renderer.domElement.addEventListener('pointerdown', onPointerDown);
+addEventListener('pointermove', onPointerMove);
+addEventListener('pointerup', onPointerUp);
+
+// drag hint + reset button + bar rotation controls
+function updateBarRotLabel(){
+  const label = document.getElementById('bar-rot-val');
+  if(label) label.textContent = Math.round(barGroup.rotation.y * 180 / Math.PI) + '\u00b0';
+}
+function updateDragHint(){
+  let hint = document.getElementById('drag-hint');
+  if(currentView === 'plan'){
+    if(!hint){
+      hint = document.createElement('div');
+      hint.id = 'drag-hint';
+      hint.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;background:rgba(20,20,20,.82);color:#fff;padding:7px 14px;border-radius:4px;font:12px/1.4 system-ui;letter-spacing:.02em;display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
+      hint.innerHTML = '<span>\u270b Drag tables &amp; bar/tree</span>'
+        + '<span style="opacity:.4;margin:0 2px">|</span>'
+        + '<span style="opacity:.8">Bar rotation:</span>'
+        + '<button id="bar-rot-ccw" style="background:#444;border:none;color:#fff;padding:4px 9px;border-radius:3px;font:15px system-ui;cursor:pointer;line-height:1;">\u21ba</button>'
+        + '<span id="bar-rot-val" style="font-family:monospace;min-width:42px;text-align:center;font-size:11px;opacity:.9;">0\u00b0</span>'
+        + '<button id="bar-rot-cw" style="background:#444;border:none;color:#fff;padding:4px 9px;border-radius:3px;font:15px system-ui;cursor:pointer;line-height:1;">\u21bb</button>'
+        + '<span style="opacity:.4;margin:0 2px">|</span>'
+        + '<button id="reset-tables" style="background:#c9a24a;border:none;color:#1a1410;padding:5px 10px;border-radius:3px;font:600 11px system-ui;cursor:pointer;letter-spacing:.04em;">RESET LAYOUT</button>';
+      document.body.appendChild(hint);
+      document.getElementById('reset-tables').addEventListener('click', ()=>{
+        localStorage.removeItem(STORAGE_KEY);
+        layoutTables(currentTableCount);
+      });
+      document.getElementById('bar-rot-ccw').addEventListener('click', ()=>{
+        barGroup.rotation.y += Math.PI / 12; // 15° CCW
+        updateBarRotLabel();
+        saveBarState();
+      });
+      document.getElementById('bar-rot-cw').addEventListener('click', ()=>{
+        barGroup.rotation.y -= Math.PI / 12; // 15° CW
+        updateBarRotLabel();
+        saveBarState();
+      });
+    }
+    updateBarRotLabel();
+    hint.style.display = 'flex';
+  } else if(hint){
+    hint.style.display = 'none';
+  }
+}
+
+// Resize
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// Animate
+const compassArr = document.querySelector('.compass .arr');
+function tick(){
+  controls.update();
+  // Rotate compass arrow to reflect camera bearing. In three.js world: +Z = south in our model (room at z=0..W, north wall at z=W).
+  // Compute camera horizontal bearing relative to scene centre.
+  if(compassArr){
+    const dx = camera.position.x - ROOM.L/2;
+    const dz = camera.position.z - ROOM.W/2;
+    // Angle where camera is, from centre. We want the arrow (which points north by default = up) to rotate so north on compass always = +Z+direction? No: north on our model = +Z (top of floor plan). The arrow in HTML points UP in screen space.
+    // We want the compass arrow to point toward scene-north as seen by camera. Simpler: rotate compass so it matches camera yaw, treating +Z (north) as forward.
+    // Camera yaw: atan2 of (lookDir.x, lookDir.z) where lookDir points from camera to target.
+    const tx = ROOM.L/2 - camera.position.x;
+    const tz = ROOM.W/2 - camera.position.z;
+    const yaw = Math.atan2(tx, tz); // radians, 0 when camera looks toward +Z (north)
+    // When camera looks north, compass N should be up (arrow up = 0deg). So rotation = -yaw? Try:
+    compassArr.style.transform = `rotate(${-yaw * 180 / Math.PI}deg)`;
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+tick();
+
+// Hide loader
+document.getElementById('loading').style.display = 'none';
+</script>
+</body>
+</html>
