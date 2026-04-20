@@ -75,7 +75,7 @@
   .tweaks{
     position:fixed;top:90px;right:16px;z-index:11;
     background:var(--card);border:1px solid var(--line);border-radius:6px;
-    padding:14px;min-width:240px;display:none;
+    padding:14px;min-width:240px;display:block;
     max-height:calc(100vh - 180px);overflow-y:auto;
     box-shadow:0 8px 30px rgba(0,0,0,.08);
     font-size:12px;
@@ -148,8 +148,8 @@
 <div class="legend">
   <div class="row"><span class="sw" style="background:#e8dfcb"></span><span class="k">Walls</span> 450mm stone</div>
   <div class="row"><span class="sw" style="background:#b08856"></span><span class="k">Floor</span> Oak parquet</div>
-  <div class="row"><span class="sw" style="background:#f2ece0"></span><span class="k">Bar</span> Half ring · H 1150</div>
-  <div class="row"><span class="sw" style="background:#d9c8a0"></span><span class="k">Tables</span> Ø1800 · seats 8 · ×10</div>
+  <div class="row"><span class="sw" style="background:#f2ece0"></span><span class="k">Bar</span> <span id="barLegend">Half ring · H 1150</span></div>
+  <div class="row"><span class="sw" style="background:#d9c8a0"></span><span class="k">Tables</span> Ø1800 · seats 10 · ×8</div>
   <div class="row"><span class="sw" style="background:#f2ece0"></span><span class="k">Top table</span> 3.6 × 0.9m · 6 seats</div>
   <div class="row"><span class="sw" style="background:#9ab8c8"></span><span class="k">Alcove</span> 4m deep · fountain</div>
 </div>
@@ -185,6 +185,9 @@
   <div class="tw-row"><label>Dimensions</label>
     <div class="ctl"><button data-tw="dims" data-v="1">On</button><button data-tw="dims" data-v="0" class="on">Off</button></div>
   </div>
+  <div class="tw-row"><label>Bar shape</label>
+    <div class="ctl"><button data-tw="barShape" data-v="half" class="on">Half ring</button><button data-tw="barShape" data-v="full">Full circle</button></div>
+  </div>
   <div class="tw-row"><label>Round tables</label>
     <div class="ctl"><input type="range" id="tc" min="4" max="14" value="10" step="1"><span id="tcVal" style="font-family:monospace;font-size:11px;color:var(--muted);min-width:18px;text-align:right">10</span></div>
   </div>
@@ -201,7 +204,8 @@ window.TWEAKS = /*EDITMODE-BEGIN*/{
   "toptable": true,
   "stage": true,
   "dims": true,
-  "tableCount": 10
+  "tableCount": 8,
+  "barShape": "half"
 }/*EDITMODE-END*/;
 </script>
 
@@ -802,74 +806,78 @@ function makeBarSegment(innerR, outerR, thetaStart, thetaEnd, height, material){
 // Tree centre defines bar centre
 const BAR = {
   inner: 1.2,     // 1200mm
-  outer: 1.869,   // 1869mm  
+  outer: 1.869,   // 1869mm (half-ring); overridden to 1.837 for full circle
   height: 1.15,   // 1150mm
   topThk: 0.036   // 36mm
 };
-// Tree centre: 1.35m from north wall AND 1.35m from east wall — canopy just touches walls.
-// User specified "1.3m from wall" — we'll use 1.35m so the 2.7m canopy truly fits with foliage kissing the wall; close enough to stated constraint.
 const treeCx = 1.30;
 const treeCz = ROOM.W - 1.30;
 barGroup.position.set(treeCx, 0, treeCz);
 
-// Bar is centred on tree, opening faces "back" = towards the opposite corner (into room, SW direction)
-// Semicircle spanning the walls-facing half: opening faces 225° (towards room interior SW)
-// i.e. bar solid from 315° (NE) sweeping clockwise to 135° via NE/E/S... easiest: solid from angle -45° to 135° in standard math angles? Let's pick: bar covers from theta= -45° to +135° (the half facing the walls / NE corner). Opening faces 180° to 360° (toward room).
-// In our XZ coords: X = east, Z = south (negative Z = north wall). Tree is near NE corner => bar should wrap around tree on N & E sides.
-// Using angle theta measured in XZ where angle 0 = +X (east). North = -Z => angle -90° (or 270°).
-// Walls near tree: east wall (angle 0°) and north wall (angle 270° / -90°).
-// So bar solid from angle -180° (west) going CCW through -90° (north) to 0° (east) would be 180° covering west-north-east — but we want bar to wrap the tree protecting the N+E corner. Actually opening faces "back" which user means opening faces the corner (so bartenders stand with their backs to the walls). Hmm re-read: "semi circle. opening at back." — in the photos, the bar is a C-shape with the tree inside; bartenders stand inside the C, backs to the tree, guests approach from the front. If opening is "at back" meaning opening faces the walls (bartenders stand with backs to guests? no) — OR opening is at the back of the bar / rear = guests face the curved front.
-// Most practical: bar is a C with the opening facing the NE corner walls (so bartenders enter from the wall side, counter faces the room). That matches photos where a small gap at the back allows staff access.
-// Angle: solid arc faces the room (SW direction). Solid from angle +45° (SE, toward room south) sweeping through 135° (SW/W) ... to 225° (NW/N side toward north wall)? That's 180°. Opening gap faces NE between 225°→405°(45°).
-// Let's implement: solid from theta = 45° (pi/4) to 225° (5pi/4). Opening faces between 225° and 45° (passing through 315° NE corner).
-// Rotated 90° CCW
-// +180°
-const t0 = -Math.PI * 0.25;
-const t1 = Math.PI * 0.75;
+function buildBar(shape){
+  // clear existing geometry
+  while(barGroup.children.length) barGroup.remove(barGroup.children[0]);
 
-// Split into 3 counter segments (like reference has multiple segments)
-const segCount = 4;
-for(let i=0;i<segCount;i++){
-  const a = t0 + ((t1-t0)/segCount)*i;
-  const b = t0 + ((t1-t0)/segCount)*(i+1);
-  const seg = makeBarSegment(BAR.inner, BAR.outer, a, b-0.005, BAR.height, matBar);
-  seg.position.set(0, 0, 0);
-  barGroup.add(seg);
-  // panel detail lines (vertical grooves)
-  // skip for simplicity; rendered look sufficient
-}
-// Bar top (ring sector with slight overhang)
-{
-  const top = makeBarSegment(BAR.inner-0.02, BAR.outer+0.04, t0-0.01, t1+0.01, BAR.topThk, matBarTop);
-  top.position.set(0, BAR.height, 0);
-  barGroup.add(top);
-}
-// Subtle glow strip under top
-{
-  const strip = makeBarSegment(BAR.outer+0.02, BAR.outer+0.045, t0, t1, 0.02, new THREE.MeshStandardMaterial({color:0xfff3cc, emissive:0xffddaa, emissiveIntensity:0.6}));
-  strip.position.set(0, BAR.height - 0.03, 0);
-  barGroup.add(strip);
-}
-// Panel frames (square panels on outer face) — draw decorative rectangles
-{
-  const panelsPerSeg = 2;
+  const isFull = shape === 'full';
+  const outerR = isFull ? 1.837 : 1.869; // 3674mm dia for full circle
+  BAR.outer = outerR;
+
+  const t0 = isFull ? 0              : -Math.PI * 0.25;
+  const t1 = isFull ? Math.PI * 2    :  Math.PI * 0.75;
+  const segCount = isFull ? 8 : 4;
+  const gapFrac = isFull ? 0 : 0.005; // no visual gap for full circle
+
   for(let i=0;i<segCount;i++){
-    const aMid = t0 + ((t1-t0)/segCount)*(i+0.5);
-    for(let p=0;p<panelsPerSeg;p++){
-      const off = (p - (panelsPerSeg-1)/2) * 0.35;
-      const angle = aMid + off/BAR.outer;
-      const x = Math.cos(angle)*(BAR.outer+0.005);
-      const z = Math.sin(angle)*(BAR.outer+0.005);
-      const panel = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.28, 0.6),
-        new THREE.MeshStandardMaterial({color:'#e5dcc5', roughness:0.7})
-      );
-      panel.position.set(x, 0.55, z);
-      panel.lookAt(treeCx + x + Math.cos(angle), 0.55, treeCz + z + Math.sin(angle));
-      barGroup.add(panel);
+    const a = t0 + ((t1-t0)/segCount)*i;
+    const b = t0 + ((t1-t0)/segCount)*(i+1);
+    const seg = makeBarSegment(BAR.inner, outerR, a, b-gapFrac, BAR.height, matBar);
+    barGroup.add(seg);
+  }
+  // Bar top
+  {
+    const top = makeBarSegment(BAR.inner-0.02, outerR+0.04, t0-0.01, t1+0.01, BAR.topThk, matBarTop);
+    top.position.set(0, BAR.height, 0);
+    barGroup.add(top);
+  }
+  // Glow strip under top
+  {
+    const strip = makeBarSegment(outerR+0.02, outerR+0.045, t0, t1, 0.02, new THREE.MeshStandardMaterial({color:0xfff3cc, emissive:0xffddaa, emissiveIntensity:0.6}));
+    strip.position.set(0, BAR.height - 0.03, 0);
+    barGroup.add(strip);
+  }
+  // Decorative panels on outer face
+  {
+    const panelsPerSeg = 2;
+    for(let i=0;i<segCount;i++){
+      const aMid = t0 + ((t1-t0)/segCount)*(i+0.5);
+      for(let p=0;p<panelsPerSeg;p++){
+        const off = (p - (panelsPerSeg-1)/2) * 0.35;
+        const angle = aMid + off/outerR;
+        const x = Math.cos(angle)*(outerR+0.005);
+        const z = Math.sin(angle)*(outerR+0.005);
+        const panel = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.28, 0.6),
+          new THREE.MeshStandardMaterial({color:'#e5dcc5', roughness:0.7})
+        );
+        panel.position.set(x, 0.55, z);
+        panel.lookAt(treeCx + x + Math.cos(angle), 0.55, treeCz + z + Math.sin(angle));
+        barGroup.add(panel);
+      }
     }
   }
+
+  // Update legend
+  const leg = document.getElementById('barLegend');
+  if(leg) leg.textContent = isFull ? 'Full circle Ø3674 · H 1150' : 'Half ring · H 1150';
 }
+
+let _builtBarShape = null;
+function applyBarShape(shape){
+  if(shape === _builtBarShape) return;
+  _builtBarShape = shape;
+  buildBar(shape);
+}
+applyBarShape(window.TWEAKS.barShape || 'half');
 
 // ----- Cherry blossom tree -----
 const treeGroup = new THREE.Group();
@@ -915,7 +923,7 @@ scene.add(treeGroup);
 const tablesGroup = new THREE.Group();
 scene.add(tablesGroup);
 
-function makeTable(cx, cz, seats=8){
+function makeTable(cx, cz, seats=10){
   const g = new THREE.Group();
   g.userData.isTable = true;
   // tablecloth (draping cylinder)
@@ -1005,7 +1013,7 @@ function layoutTables(n){
   const saved = loadSavedPositions();
   if(saved && saved.length > 0){
     for(const [cx,cz] of saved.slice(0, n)){
-      tablesGroup.add(makeTable(cx, cz, 8));
+      tablesGroup.add(makeTable(cx, cz, 10));
     }
     if(saved.length >= n){
       hideWarn();
@@ -1055,7 +1063,7 @@ function layoutTables(n){
     if(positions.length >= n){ best = positions.slice(0, n); break; }
     if(positions.length > best.length) best = positions;
   }
-  for(const [cx,cz] of best) tablesGroup.add(makeTable(cx, cz, 8));
+  for(const [cx,cz] of best) tablesGroup.add(makeTable(cx, cz, 10));
   if(best.length < n){
     showWarn(`Only ${best.length + (saved?saved.length:0)} of ${n + (saved?saved.length:0)} tables fit without resizing. Reduce count or remove an obstacle.`);
   } else {
@@ -1152,6 +1160,7 @@ function applyTweaks(){
   if(typeof topTableGroup !== 'undefined') topTableGroup.visible = !!TW.toptable;
   stageGroup.visible = !!TW.stage;
   dimsGroup.visible = !!TW.dims;
+  if(typeof applyBarShape !== 'undefined') applyBarShape(TW.barShape || 'half');
 }
 // Tag chairs: chairs are the Groups added to a table group (not the cloth/top/etc which are Meshes). We'll mark them.
 tablesGroup.children.forEach(t=>{
@@ -1199,7 +1208,7 @@ function persist(){
   try{
     window.parent.postMessage({type:'__edit_mode_set_keys', edits: {
       roof: TW.roof, walls: TW.walls, tables: TW.tables, chairs: TW.chairs,
-      fountain: TW.fountain, toptable: TW.toptable, stage: TW.stage, dims: TW.dims, tableCount: TW.tableCount
+      fountain: TW.fountain, toptable: TW.toptable, stage: TW.stage, dims: TW.dims, tableCount: TW.tableCount, barShape: TW.barShape
     }}, '*');
   }catch(e){}
 }
