@@ -151,6 +151,7 @@
   <div class="row"><span class="sw" style="background:#f2ece0"></span><span class="k">Bar</span> <span id="barLegend">Half ring · H 1150</span></div>
   <div class="row"><span class="sw" style="background:#d9c8a0"></span><span class="k">Tables</span> Ø1800 · seats 10 · ×8</div>
   <div class="row"><span class="sw" style="background:#f2ece0"></span><span class="k">Top table</span> 3.6 × 0.9m · 6 seats</div>
+  <div class="row"><span class="sw" style="background:#f9f6ec"></span><span class="k">Stage table</span> 6×3 ft (1.83×0.91m)</div>
   <div class="row"><span class="sw" style="background:#9ab8c8"></span><span class="k">Alcove</span> 4m deep · fountain</div>
 </div>
 
@@ -186,11 +187,18 @@
     <div class="ctl"><button data-tw="dims" data-v="1">On</button><button data-tw="dims" data-v="0" class="on">Off</button></div>
   </div>
   <div class="tw-row"><label>Bar shape</label>
-    <div class="ctl"><button data-tw="barShape" data-v="half" class="on">Half ring</button><button data-tw="barShape" data-v="full">Full circle</button></div>
+    <div class="ctl"><button data-tw="barShape" data-v="half">Half ring</button><button data-tw="barShape" data-v="full" class="on">Full circle</button></div>
   </div>
   <div class="tw-row"><label>Round tables</label>
     <div class="ctl"><input type="range" id="tc" min="4" max="14" value="10" step="1"><span id="tcVal" style="font-family:monospace;font-size:11px;color:var(--muted);min-width:18px;text-align:right">10</span></div>
   </div>
+  <div class="tw-row" style="margin-top:8px;border-top:2px solid var(--line);padding-top:8px"><label style="font-weight:600">Export</label>
+    <div class="ctl">
+      <button id="expGlb" style="background:var(--accent);color:#fff;border-color:var(--accent)">GLB</button>
+      <button id="expObj">OBJ</button>
+    </div>
+  </div>
+  <div id="expStatus" style="font-size:10px;color:var(--muted);margin-top:4px;text-align:right;font-family:'SF Mono',Menlo,monospace;display:none"></div>
 </div>
 
 <!-- Editmode defaults block (single JSON island) -->
@@ -205,7 +213,7 @@ window.TWEAKS = /*EDITMODE-BEGIN*/{
   "stage": true,
   "dims": true,
   "tableCount": 8,
-  "barShape": "half"
+  "barShape": "full"
 }/*EDITMODE-END*/;
 </script>
 
@@ -221,6 +229,8 @@ window.TWEAKS = /*EDITMODE-BEGIN*/{
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 
 // ----- Units: metres. Floor plan origin at south-west inside corner of the ballroom. -----
 const ROOM = { L: 23.2, W: 8.15, H: 5.6, wall: 0.45 };
@@ -691,6 +701,23 @@ scene.add(stageGroup);
   apronFascia.position.set(ROOM.L - depth - apronDepth, apronH/2, ROOM.W/2);
   stageGroup.add(apronFascia);
 }
+
+// ----- 6×3 ft rectangle table at stage end (draggable + rotatable) -----
+const RT = { L: 1.829, W: 0.914, H: 0.76 }; // 6ft × 3ft — module-scoped for drag bounds
+const rectTableStageGroup = new THREE.Group();
+rectTableStageGroup.userData.isRectTable = true;
+scene.add(rectTableStageGroup);
+{
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(RT.W, RT.H, RT.L), matCloth);
+  cloth.position.set(0, RT.H / 2, 0);
+  cloth.castShadow = true; cloth.receiveShadow = true;
+  rectTableStageGroup.add(cloth);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(RT.W + 0.04, 0.03, RT.L + 0.04), matCloth);
+  top.position.set(0, RT.H + 0.015, 0);
+  rectTableStageGroup.add(top);
+}
+// Place in front of apron with ~0.65m clearance, centred on room width
+rectTableStageGroup.position.set(ROOM.L - 2.0 - 1.0 - RT.W / 2 - 0.65, 0, ROOM.W / 2);
 
 // ----- Water fountain in the centre of the alcove -----
 const fountainGroup = new THREE.Group();
@@ -1253,6 +1280,7 @@ const dragPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0); // y=0 ground
 const hitPoint = new THREE.Vector3();
 let draggingTable = null;
 let draggingBar = false;
+let draggingRectTable = false;
 let dragOffset = new THREE.Vector3();
 
 const BAR_STORAGE_KEY = 'euridge.ballroom.barState';
@@ -1275,6 +1303,24 @@ function loadBarState(){
 }
 loadBarState();
 
+const RECT_TABLE_STORAGE_KEY = 'euridge.ballroom.rectTableState';
+function saveRectTableState(){
+  localStorage.setItem(RECT_TABLE_STORAGE_KEY, JSON.stringify({
+    x: rectTableStageGroup.position.x, z: rectTableStageGroup.position.z, rotY: rectTableStageGroup.rotation.y
+  }));
+}
+function loadRectTableState(){
+  try{
+    const raw = localStorage.getItem(RECT_TABLE_STORAGE_KEY);
+    if(!raw) return;
+    const s = JSON.parse(raw);
+    if(typeof s.x === 'number') rectTableStageGroup.position.x = s.x;
+    if(typeof s.z === 'number') rectTableStageGroup.position.z = s.z;
+    if(typeof s.rotY === 'number') rectTableStageGroup.rotation.y = s.rotY;
+  }catch(e){}
+}
+loadRectTableState();
+
 function pickBar(ev){
   const rect = renderer.domElement.getBoundingClientRect();
   ndc.x = ((ev.clientX - rect.left)/rect.width)*2 - 1;
@@ -1282,6 +1328,15 @@ function pickBar(ev){
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects([barGroup, treeGroup], true);
   return hits.length ? barGroup : null;
+}
+
+function pickRectTable(ev){
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((ev.clientX - rect.left)/rect.width)*2 - 1;
+  ndc.y = -((ev.clientY - rect.top)/rect.height)*2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(rectTableStageGroup.children, true);
+  return hits.length ? rectTableStageGroup : null;
 }
 
 function pickTable(ev){
@@ -1328,6 +1383,18 @@ function onPointerDown(ev){
     dragOffset.set(barGroup.position.x - hitPoint.x, 0, barGroup.position.z - hitPoint.z);
     renderer.domElement.style.cursor = 'grabbing';
     ev.preventDefault();
+    return;
+  }
+  const rt = pickRectTable(ev);
+  if(rt){
+    draggingRectTable = true;
+    controls.enabled = false;
+    pointerNDC(ev);
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.ray.intersectPlane(dragPlane, hitPoint);
+    dragOffset.set(rectTableStageGroup.position.x - hitPoint.x, 0, rectTableStageGroup.position.z - hitPoint.z);
+    renderer.domElement.style.cursor = 'grabbing';
+    ev.preventDefault();
   }
 }
 function onPointerMove(ev){
@@ -1355,10 +1422,21 @@ function onPointerMove(ev){
     treeGroup.position.z = barGroup.position.z;
     return;
   }
+  if(draggingRectTable){
+    pointerNDC(ev);
+    raycaster.setFromCamera(ndc, camera);
+    if(!raycaster.ray.intersectPlane(dragPlane, hitPoint)) return;
+    const nx = hitPoint.x + dragOffset.x;
+    const nz = hitPoint.z + dragOffset.z;
+    rectTableStageGroup.position.x = Math.max(0.6, Math.min(ROOM.L - 0.6, nx));
+    rectTableStageGroup.position.z = Math.max(0.6, Math.min(ROOM.W - 0.6, nz));
+    return;
+  }
   if(currentView === 'plan'){
     const t = pickTable(ev);
     const b = !t && pickBar(ev);
-    renderer.domElement.style.cursor = (t || b) ? 'grab' : '';
+    const rt = !t && !b && pickRectTable(ev);
+    renderer.domElement.style.cursor = (t || b || rt) ? 'grab' : '';
   }
 }
 function onPointerUp(){
@@ -1372,16 +1450,26 @@ function onPointerUp(){
     controls.enabled = true;
     renderer.domElement.style.cursor = '';
     saveBarState();
+  } else if(draggingRectTable){
+    draggingRectTable = false;
+    controls.enabled = true;
+    renderer.domElement.style.cursor = '';
+    saveRectTableState();
   }
 }
 renderer.domElement.addEventListener('pointerdown', onPointerDown);
 addEventListener('pointermove', onPointerMove);
 addEventListener('pointerup', onPointerUp);
 
-// drag hint + reset button + bar rotation controls
+// drag hint + reset button + rotation controls
+const _BTN = 'background:#444;border:none;color:#fff;padding:4px 9px;border-radius:3px;font:15px system-ui;cursor:pointer;line-height:1;';
 function updateBarRotLabel(){
   const label = document.getElementById('bar-rot-val');
-  if(label) label.textContent = Math.round(barGroup.rotation.y * 180 / Math.PI) + '\u00b0';
+  if(label) label.textContent = Math.round(barGroup.rotation.y * 180 / Math.PI) + '°';
+}
+function updateRectTableRotLabel(){
+  const label = document.getElementById('rt-rot-val');
+  if(label) label.textContent = Math.round(rectTableStageGroup.rotation.y * 180 / Math.PI) + '°';
 }
 function updateDragHint(){
   let hint = document.getElementById('drag-hint');
@@ -1390,12 +1478,17 @@ function updateDragHint(){
       hint = document.createElement('div');
       hint.id = 'drag-hint';
       hint.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;background:rgba(20,20,20,.82);color:#fff;padding:7px 14px;border-radius:4px;font:12px/1.4 system-ui;letter-spacing:.02em;display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
-      hint.innerHTML = '<span>\u270b Drag tables &amp; bar/tree</span>'
+      hint.innerHTML = '<span>✋ Drag tables, bar/tree &amp; stage table</span>'
         + '<span style="opacity:.4;margin:0 2px">|</span>'
-        + '<span style="opacity:.8">Bar rotation:</span>'
-        + '<button id="bar-rot-ccw" style="background:#444;border:none;color:#fff;padding:4px 9px;border-radius:3px;font:15px system-ui;cursor:pointer;line-height:1;">\u21ba</button>'
-        + '<span id="bar-rot-val" style="font-family:monospace;min-width:42px;text-align:center;font-size:11px;opacity:.9;">0\u00b0</span>'
-        + '<button id="bar-rot-cw" style="background:#444;border:none;color:#fff;padding:4px 9px;border-radius:3px;font:15px system-ui;cursor:pointer;line-height:1;">\u21bb</button>'
+        + '<span style="opacity:.8">Bar:</span>'
+        + '<button id="bar-rot-ccw" style="'+_BTN+'">↺</button>'
+        + '<span id="bar-rot-val" style="font-family:monospace;min-width:42px;text-align:center;font-size:11px;opacity:.9;">0°</span>'
+        + '<button id="bar-rot-cw" style="'+_BTN+'">↻</button>'
+        + '<span style="opacity:.4;margin:0 2px">|</span>'
+        + '<span style="opacity:.8">Stage table:</span>'
+        + '<button id="rt-rot-ccw" style="'+_BTN+'">↺</button>'
+        + '<span id="rt-rot-val" style="font-family:monospace;min-width:42px;text-align:center;font-size:11px;opacity:.9;">0°</span>'
+        + '<button id="rt-rot-cw" style="'+_BTN+'">↻</button>'
         + '<span style="opacity:.4;margin:0 2px">|</span>'
         + '<button id="reset-tables" style="background:#c9a24a;border:none;color:#1a1410;padding:5px 10px;border-radius:3px;font:600 11px system-ui;cursor:pointer;letter-spacing:.04em;">RESET LAYOUT</button>';
       document.body.appendChild(hint);
@@ -1404,17 +1497,28 @@ function updateDragHint(){
         layoutTables(currentTableCount);
       });
       document.getElementById('bar-rot-ccw').addEventListener('click', ()=>{
-        barGroup.rotation.y += Math.PI / 12; // 15° CCW
+        barGroup.rotation.y += Math.PI / 12;
         updateBarRotLabel();
         saveBarState();
       });
       document.getElementById('bar-rot-cw').addEventListener('click', ()=>{
-        barGroup.rotation.y -= Math.PI / 12; // 15° CW
+        barGroup.rotation.y -= Math.PI / 12;
         updateBarRotLabel();
         saveBarState();
       });
+      document.getElementById('rt-rot-ccw').addEventListener('click', ()=>{
+        rectTableStageGroup.rotation.y += Math.PI / 12; // 15 deg CCW
+        updateRectTableRotLabel();
+        saveRectTableState();
+      });
+      document.getElementById('rt-rot-cw').addEventListener('click', ()=>{
+        rectTableStageGroup.rotation.y -= Math.PI / 12; // 15 deg CW
+        updateRectTableRotLabel();
+        saveRectTableState();
+      });
     }
     updateBarRotLabel();
+    updateRectTableRotLabel();
     hint.style.display = 'flex';
   } else if(hint){
     hint.style.display = 'none';
@@ -1453,6 +1557,60 @@ tick();
 
 // Hide loader
 document.getElementById('loading').style.display = 'none';
+
+// ----- Export -----
+function setExpStatus(msg, isErr){
+  const el = document.getElementById('expStatus');
+  el.style.display = 'block';
+  el.style.color = isErr ? '#c0392b' : 'var(--muted)';
+  el.textContent = msg;
+}
+
+function dlBlob(blob, name){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function buildExportContainer(){
+  // Physical groups only — no ground, no fog, no dimension sprites
+  const groups = [floorGroup, wallsGroup, stageGroup, rectTableStageGroup, barGroup, treeGroup, tablesGroup, topTableGroup, fountainGroup, chandGroup];
+  if(TW.roof) groups.push(roofGroup);
+  const container = new THREE.Group();
+  container.name = 'EuridgeManorBallroom';
+  groups.forEach(g => { if(g.visible) container.add(g.clone(true)); });
+  return container;
+}
+
+function exportGLB(){
+  setExpStatus('Building GLB…');
+  const exporter = new GLTFExporter();
+  exporter.parse(
+    buildExportContainer(),
+    (result) => {
+      dlBlob(new Blob([result], {type:'application/octet-stream'}), 'euridge-manor-ballroom.glb');
+      setExpStatus('euridge-manor-ballroom.glb downloaded');
+    },
+    (err) => setExpStatus('GLB export error: ' + err, true),
+    {binary: true, trs: false}
+  );
+}
+
+function exportOBJ(){
+  setExpStatus('Building OBJ…');
+  try {
+    const exporter = new OBJExporter();
+    const obj = exporter.parse(buildExportContainer());
+    dlBlob(new Blob([obj], {type:'text/plain'}), 'euridge-manor-ballroom.obj');
+    setExpStatus('euridge-manor-ballroom.obj downloaded');
+  } catch(err) {
+    setExpStatus('OBJ export error: ' + err, true);
+  }
+}
+
+document.getElementById('expGlb').addEventListener('click', exportGLB);
+document.getElementById('expObj').addEventListener('click', exportOBJ);
 </script>
 </body>
 </html>
